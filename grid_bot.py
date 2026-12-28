@@ -1,30 +1,38 @@
 """
-Grid Trading Bot — Paper & Live Trading
-========================================
-A spot grid trading bot for OKX with paper trading (default) and live trading modes.
-Uses real-time prices from OKX via ccxt. Paper mode simulates orders; live mode places
-real limit orders on OKX.
+Grid Trading Bot — Paper Trading
+================================
+A spot grid trading bot for OKX. It follows real-time prices from OKX via ccxt and keeps
+a paper ledger: no orders are sent and no account is needed.
 
 How it works:
 1. You define a price range (upper/lower) and number of grids
 2. The bot divides the range into grid levels (linear or geometric spacing)
 3. At each grid level BELOW current price -> BUY order
 4. At each grid level ABOVE current price -> SELL order
-5. When price crosses a grid level:
-   - If crossing downward (hit a buy) -> fills the buy, places a sell one level up
-   - If crossing upward (hit a sell) -> fills the sell, places a buy one level down
+   (the level nearest the current price carries no order)
+5. When price reaches a grid level:
+   - a BUY fills at that level, and a sell is placed one level up
+   - a SELL fills at that level, and a buy is placed one level down
 6. Each completed buy->sell cycle = profit (the grid spread minus fees)
 
-Safety features (for live trading):
+The grid itself lives in grid_engine.py, the same code the backtester runs.
+
+Safety features:
 - Max drawdown auto-stop
 - Hard stop-loss price
 - Take-profit price
-- Graceful shutdown cancels all open orders
+
+Live trading is not available in this version. The earlier version sent real limit orders
+but kept its books from the prices it polled, not from what the exchange had filled.
+Before real orders can come back the bot has to:
+  1. buy its starting inventory on the exchange (it only ever booked that purchase on paper),
+  2. take its fills from the exchange's own records of each order, not from the price passing a level,
+  3. read the account's balances back and stop when they disagree with its books,
+  4. reload its state after a restart instead of laying a second grid over the orders still resting,
+  5. be tried on OKX demo trading first.
 
 Config:
 - Interactive setup on first run, saved to config.json
-- API keys read from environment variables (never stored on disk)
-- Set live=True explicitly to trade real money
 
 Usage:
     python grid_bot.py
@@ -39,8 +47,10 @@ import os
 import signal
 import sys
 from datetime import datetime
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, asdict
 from typing import Optional
+
+from grid_engine import Fill, Grid, break_even_step_pct, build_grid_levels, smallest_step_pct
 
 
 # ─────────────────────────────────────────────
@@ -48,6 +58,7 @@ from typing import Optional
 # ─────────────────────────────────────────────
 
 CONFIG_FILE = "config.json"
+
 
 @dataclass
 class GridConfig:
@@ -73,7 +84,7 @@ class GridConfig:
     # How often to check price (seconds)
     poll_interval: int = 5
 
-    # ── Live trading ──
+    # ── Live trading (not available in this version; kept so that old config files still load) ──
     live: bool = False
     api_key: str = ""
     api_secret: str = ""
@@ -107,9 +118,7 @@ def load_config() -> Optional[GridConfig]:
     try:
         with open(CONFIG_FILE, "r") as f:
             d = json.load(f)
-        d["api_key"] = os.environ.get("OKX_API_KEY", "")
-        d["api_secret"] = os.environ.get("OKX_API_SECRET", "")
-        d["passphrase"] = os.environ.get("OKX_PASSPHRASE", "")
+        d["live"] = False  # whatever the file says
         return GridConfig(**d)
     except (json.JSONDecodeError, TypeError) as e:
         print(f"  Warning: could not load {CONFIG_FILE}: {e}")
@@ -117,37 +126,15 @@ def load_config() -> Optional[GridConfig]:
 
 
 # ─────────────────────────────────────────────
-# Grid math
-# ─────────────────────────────────────────────
-
-def build_grid_levels(lower: float, upper: float, num_grids: int, geometric: bool) -> list[float]:
-    if geometric:
-        ratio = (upper / lower) ** (1.0 / num_grids)
-        return [round(lower * (ratio ** i), 2) for i in range(num_grids + 1)]
-    else:
-        step = (upper - lower) / num_grids
-        return [round(lower + i * step, 2) for i in range(num_grids + 1)]
-
-
-# ─────────────────────────────────────────────
 # Data structures
 # ─────────────────────────────────────────────
-
-@dataclass
-class GridLevel:
-    price: float
-    has_buy_order: bool = False
-    has_sell_order: bool = False
-    holding_crypto: bool = False
-    live_order_id: str = ""
-
 
 @dataclass
 class Trade:
     timestamp: str
     side: str
-    price: float
-    actual_price: float
+    price: float  # the grid level the order rested on (for the opening buys and for a stop: the price they were made at)
+    actual_price: float  # the price it filled at
     amount: float
     cost: float
     fee: float
@@ -159,185 +146,89 @@ class Trade:
 # ─────────────────────────────────────────────
 
 class GridBot:
-    def __init__(self, config: GridConfig):
+    def __init__(self, config: GridConfig, exchange=None):
         self.config = config
-        self.is_live = config.live and bool(config.api_key)
+        self.is_live = False  # paper only; see the note on live trading at the top of the file
+        self.exchange = exchange or ccxt.okx({"enableRateLimit": True})  # public prices only, no keys
 
-        exchange_params = {"enableRateLimit": True}
-        if self.is_live:
-            exchange_params.update({
-                "apiKey": config.api_key,
-                "secret": config.api_secret,
-                "password": config.passphrase,
-            })
-        self.exchange = ccxt.okx(exchange_params)
-
-        grid_prices = build_grid_levels(
-            config.lower_price, config.upper_price, config.num_grids, config.geometric
+        self.grid = Grid(
+            config.lower_price, config.upper_price, config.num_grids, config.geometric,
+            config.total_investment, config.fee_rate, config.max_drawdown_pct,
+            config.stop_loss_price, config.take_profit_price,
         )
+        self.grid_step = (config.upper_price - config.lower_price) / config.num_grids
+        self.grid_ratio = (config.upper_price / config.lower_price) ** (1.0 / config.num_grids) if config.geometric else None
+        self.usdt_per_grid = self.grid.unit
 
-        if config.geometric:
-            self.grid_step = (config.upper_price - config.lower_price) / config.num_grids
-            self.grid_ratio = (config.upper_price / config.lower_price) ** (1.0 / config.num_grids)
-        else:
-            self.grid_step = (config.upper_price - config.lower_price) / config.num_grids
-            self.grid_ratio = None
-
-        self.usdt_per_grid = config.total_investment / config.num_grids
-
-        self.grid_levels: list[GridLevel] = []
-        for price in grid_prices:
-            self.grid_levels.append(GridLevel(price=price))
-
-        self.usdt_balance = config.total_investment
-        self.crypto_balance = 0.0
         self.trades: list[Trade] = []
-        self.total_fees_paid = 0.0
-        self.total_profit = 0.0
-        self.num_completed_cycles = 0
-        self.peak_portfolio_value = config.total_investment
-        self.stopped_reason = ""
         self.last_price: Optional[float] = None
         self.start_time = datetime.now().isoformat()
         self.running = False
-        self.live_order_ids: list[str] = []
+
+    # ── What the books say (kept under the names the rest of the file has always used) ──
+
+    @property
+    def usdt_balance(self) -> float:
+        return self.grid.usdt
+
+    @property
+    def crypto_balance(self) -> float:
+        return self.grid.coins
+
+    @property
+    def total_fees_paid(self) -> float:
+        return self.grid.fees_paid
+
+    @property
+    def total_profit(self) -> float:
+        return self.grid.profit
+
+    @property
+    def num_completed_cycles(self) -> int:
+        return self.grid.cycles
+
+    @property
+    def peak_portfolio_value(self) -> float:
+        return self.grid.peak
+
+    @property
+    def stopped_reason(self) -> str:
+        return self.grid.stopped_reason
 
     def get_current_price(self) -> float:
         ticker = self.exchange.fetch_ticker(self.config.symbol)
         return ticker["last"]
 
-    # ── Live order helpers ──
+    # ── Recording and announcing what filled ──
 
-    def _place_live_buy(self, price: float, amount: float) -> str:
-        try:
-            order = self.exchange.create_limit_buy_order(self.config.symbol, amount, price)
-            order_id = order["id"]
-            self.live_order_ids.append(order_id)
-            print(f"     [LIVE] Buy order placed: {order_id} | {amount:.6f} @ ${price:,.2f}")
-            return order_id
-        except Exception as e:
-            print(f"     [LIVE] ERROR placing buy order: {e}")
-            return ""
-
-    def _place_live_sell(self, price: float, amount: float) -> str:
-        try:
-            order = self.exchange.create_limit_sell_order(self.config.symbol, amount, price)
-            order_id = order["id"]
-            self.live_order_ids.append(order_id)
-            print(f"     [LIVE] Sell order placed: {order_id} | {amount:.6f} @ ${price:,.2f}")
-            return order_id
-        except Exception as e:
-            print(f"     [LIVE] ERROR placing sell order: {e}")
-            return ""
-
-    def _cancel_live_order(self, order_id: str):
-        if not order_id:
-            return
-        try:
-            self.exchange.cancel_order(order_id, self.config.symbol)
-            if order_id in self.live_order_ids:
-                self.live_order_ids.remove(order_id)
-            print(f"     [LIVE] Cancelled order: {order_id}")
-        except Exception as e:
-            print(f"     [LIVE] Error cancelling order {order_id}: {e}")
-
-    def cancel_all_live_orders(self):
-        if not self.is_live:
-            return
-        print(f"\n  [LIVE] Cancelling all open orders...")
-        for level in self.grid_levels:
-            if level.live_order_id:
-                self._cancel_live_order(level.live_order_id)
-                level.live_order_id = ""
-        remaining = list(self.live_order_ids)
-        for oid in remaining:
-            self._cancel_live_order(oid)
-        try:
-            open_orders = self.exchange.fetch_open_orders(self.config.symbol)
-            for o in open_orders:
-                self._cancel_live_order(o["id"])
-        except Exception as e:
-            print(f"     [LIVE] Error fetching open orders for cleanup: {e}")
-        print(f"  [LIVE] All orders cancelled.")
-
-    def _sell_all_crypto(self, current_price: float):
-        if self.crypto_balance <= 0:
-            return
-        print(f"\n  [SAFETY] Selling all crypto ({self.crypto_balance:.6f}) at market...")
-        if self.is_live:
-            try:
-                order = self.exchange.create_market_sell_order(self.config.symbol, self.crypto_balance)
-                revenue = float(order.get("cost", self.crypto_balance * current_price))
-                fee = float(order.get("fee", {}).get("cost", revenue * self.config.fee_rate))
-                print(f"  [LIVE] Market sell executed: {order['id']}")
-            except Exception as e:
-                print(f"  [LIVE] ERROR on market sell: {e}")
-                revenue = self.crypto_balance * current_price
-                fee = revenue * self.config.fee_rate
+    def _record(self, fill: Fill):
+        level_index = fill.cell if fill.side == "buy" else fill.cell + 1
+        # An opening buy and a stop's sale are market trades: they did not rest on any level.
+        level_price = self.grid.levels[level_index] if fill.reason == "grid" else fill.price
+        self.trades.append(Trade(
+            timestamp=datetime.now().isoformat(), side=fill.side,
+            price=level_price, actual_price=fill.price,
+            amount=fill.amount, cost=fill.value, fee=fill.fee, grid_level=level_index,
+        ))
+        if fill.reason == "start":
+            return  # announced line by line in initialize_grid
+        if fill.reason == "stop":
+            print(f"  [SAFETY] Sold {fill.amount:.6f} @ ${fill.price:,.2f} | Fee: ${fill.fee:,.2f}")
+        elif fill.side == "buy":
+            print(f"\n  BUY  @ grid ${fill.price:,.2f}")
+            print(f"     Amount: {fill.amount:.6f} | Cost: ${fill.value:,.2f} | Fee: ${fill.fee:,.2f}")
         else:
-            revenue = self.crypto_balance * current_price
-            fee = revenue * self.config.fee_rate
-
-        self.usdt_balance += (revenue - fee)
-        self.total_fees_paid += fee
-        self.crypto_balance = 0.0
-        for level in self.grid_levels:
-            level.has_buy_order = False
-            level.has_sell_order = False
-            level.holding_crypto = False
-        print(f"  [SAFETY] Sold all. USDT balance: ${self.usdt_balance:,.2f}")
-
-    # ── Safety checks ──
-
-    def _check_safety(self, current_price: float) -> bool:
-        if self.config.stop_loss_price > 0 and current_price <= self.config.stop_loss_price:
-            self.stopped_reason = f"STOP-LOSS triggered at ${current_price:,.2f} (limit: ${self.config.stop_loss_price:,.2f})"
-            print(f"\n  {'!'*50}")
-            print(f"  {self.stopped_reason}")
-            print(f"  {'!'*50}")
-            self.cancel_all_live_orders()
-            self._sell_all_crypto(current_price)
-            return True
-
-        if self.config.take_profit_price > 0 and current_price >= self.config.take_profit_price:
-            self.stopped_reason = f"TAKE-PROFIT triggered at ${current_price:,.2f} (limit: ${self.config.take_profit_price:,.2f})"
-            print(f"\n  {'!'*50}")
-            print(f"  {self.stopped_reason}")
-            print(f"  {'!'*50}")
-            self.cancel_all_live_orders()
-            self._sell_all_crypto(current_price)
-            return True
-
-        crypto_value = self.crypto_balance * current_price
-        portfolio_value = self.usdt_balance + crypto_value
-        if portfolio_value > self.peak_portfolio_value:
-            self.peak_portfolio_value = portfolio_value
-
-        if self.peak_portfolio_value > 0:
-            drawdown_pct = (self.peak_portfolio_value - portfolio_value) / self.peak_portfolio_value * 100
-            if drawdown_pct >= self.config.max_drawdown_pct:
-                self.stopped_reason = (
-                    f"MAX DRAWDOWN triggered: {drawdown_pct:.1f}% "
-                    f"(limit: {self.config.max_drawdown_pct:.1f}%) | "
-                    f"Peak: ${self.peak_portfolio_value:,.2f} -> Current: ${portfolio_value:,.2f}"
-                )
-                print(f"\n  {'!'*50}")
-                print(f"  {self.stopped_reason}")
-                print(f"  {'!'*50}")
-                self.cancel_all_live_orders()
-                self._sell_all_crypto(current_price)
-                return True
-
-        return False
+            print(f"\n  SELL @ grid ${fill.price:,.2f}")
+            print(f"     Amount: {fill.amount:.6f} | Revenue: ${fill.value:,.2f} | Fee: ${fill.fee:,.2f}")
+            print(f"     Grid Profit: ${fill.profit:,.2f} | Total Profit: ${self.total_profit:,.2f}")
 
     # ── Grid initialization ──
 
     def initialize_grid(self, current_price: float):
         spacing_mode = "GEOMETRIC" if self.config.geometric else "LINEAR"
-        mode_label = "LIVE TRADING" if self.is_live else "PAPER TRADING"
 
         print(f"\n{'='*60}")
-        print(f"  GRID BOT INITIALIZATION ({mode_label})")
+        print(f"  GRID BOT INITIALIZATION (PAPER TRADING)")
         print(f"{'='*60}")
         print(f"  Symbol:         {self.config.symbol}")
         print(f"  Current Price:  ${current_price:,.2f}")
@@ -349,7 +240,7 @@ class GridBot:
         print(f"  Spacing:        {spacing_mode}")
         print(f"  Num Grids:      {self.config.num_grids}")
         print(f"  Investment:     ${self.config.total_investment:,.2f} USDT")
-        print(f"  Per Grid:       ${self.usdt_per_grid:,.2f} USDT")
+        print(f"  Per Grid:       ${self.usdt_per_grid:,.2f} USDT (plus its buying fee)")
         print(f"  Fee Rate:       {self.config.fee_rate * 100:.2f}%")
         if self.config.stop_loss_price > 0:
             print(f"  Stop Loss:      ${self.config.stop_loss_price:,.2f}")
@@ -358,181 +249,55 @@ class GridBot:
         print(f"  Max Drawdown:   {self.config.max_drawdown_pct:.1f}%")
         print(f"{'='*60}\n")
 
-        if self.is_live:
-            print(f"  *** LIVE MODE: Real orders will be placed on OKX ***\n")
-
-        for i, level in enumerate(self.grid_levels):
-            if level.price < current_price:
-                level.has_buy_order = True
-                if self.is_live:
-                    amount = self.usdt_per_grid / level.price
-                    level.live_order_id = self._place_live_buy(level.price, amount)
-                print(f"  BUY  Grid {i:2d} | ${level.price:>10,.2f} | BUY order placed")
-            elif level.price > current_price:
-                amount = self.usdt_per_grid / current_price
-                fee = self.usdt_per_grid * self.config.fee_rate
-                if self.usdt_balance >= self.usdt_per_grid + fee:
-                    self.usdt_balance -= (self.usdt_per_grid + fee)
-                    self.crypto_balance += amount
-                    self.total_fees_paid += fee
-                    level.has_sell_order = True
-                    level.holding_crypto = True
-                    if self.is_live:
-                        level.live_order_id = self._place_live_sell(level.price, amount)
-                    self.trades.append(Trade(
-                        timestamp=datetime.now().isoformat(), side="buy",
-                        price=level.price, actual_price=current_price,
-                        amount=amount, cost=self.usdt_per_grid, fee=fee, grid_level=i
-                    ))
-                    print(f"  SELL Grid {i:2d} | ${level.price:>10,.2f} | SELL order (bought {amount:.6f} @ ${current_price:,.2f})")
+        fills = self.grid.start(current_price)
+        for fill in fills:
+            self._record(fill)
+        bought = {fill.cell + 1: fill for fill in fills}  # by the level its sell rests on
+        for i, line in enumerate(self.grid.lines()):
+            if line["has_sell_order"]:
+                fill = bought[i]
+                print(f"  SELL Grid {i:2d} | ${line['price']:>10,.2f} | SELL order (bought {fill.amount:.6f} @ ${current_price:,.2f})")
+            elif line["has_buy_order"]:
+                print(f"  BUY  Grid {i:2d} | ${line['price']:>10,.2f} | BUY order placed")
             else:
-                print(f"  ---- Grid {i:2d} | ${level.price:>10,.2f} | Current price zone")
+                print(f"  ---- Grid {i:2d} | ${line['price']:>10,.2f} | no order (nearest the current price, or the top of the range)")
 
         self.last_price = current_price
         self._print_status(current_price)
         self._save_state()
 
-    def check_and_execute(self, current_price: float):
-        if self.last_price is None:
-            self.last_price = current_price
-            return
-
-        for i, level in enumerate(self.grid_levels):
-            # BUY trigger
-            if (level.has_buy_order
-                and current_price <= level.price
-                and self.last_price > level.price):
-
-                amount = self.usdt_per_grid / current_price
-                fee = self.usdt_per_grid * self.config.fee_rate
-
-                if self.usdt_balance >= self.usdt_per_grid + fee:
-                    self.usdt_balance -= (self.usdt_per_grid + fee)
-                    self.crypto_balance += amount
-                    self.total_fees_paid += fee
-
-                    if self.is_live and level.live_order_id:
-                        self._cancel_live_order(level.live_order_id)
-                        level.live_order_id = ""
-
-                    level.has_buy_order = False
-                    level.holding_crypto = True
-
-                    if i + 1 < len(self.grid_levels):
-                        self.grid_levels[i + 1].has_sell_order = True
-                        if self.is_live:
-                            sell_level = self.grid_levels[i + 1]
-                            sell_level.live_order_id = self._place_live_sell(sell_level.price, amount)
-
-                    self.trades.append(Trade(
-                        timestamp=datetime.now().isoformat(), side="buy",
-                        price=level.price, actual_price=current_price,
-                        amount=amount, cost=self.usdt_per_grid, fee=fee, grid_level=i
-                    ))
-                    print(f"\n  BUY  @ grid ${level.price:,.2f} (actual: ${current_price:,.2f})")
-                    print(f"     Amount: {amount:.6f} | Cost: ${self.usdt_per_grid:,.2f} | Fee: ${fee:,.2f}")
-
-            # SELL trigger
-            elif (level.has_sell_order
-                  and current_price >= level.price
-                  and self.last_price < level.price):
-
-                if self.is_live and level.live_order_id:
-                    self._cancel_live_order(level.live_order_id)
-                    level.live_order_id = ""
-
-                buy_level_idx = i - 1
-                if buy_level_idx >= 0 and self.grid_levels[buy_level_idx].holding_crypto:
-                    buy_amount = self.usdt_per_grid / self.grid_levels[buy_level_idx].price
-                    sell_revenue = buy_amount * current_price
-                    fee = sell_revenue * self.config.fee_rate
-
-                    if self.crypto_balance >= buy_amount:
-                        self.crypto_balance -= buy_amount
-                        self.usdt_balance += (sell_revenue - fee)
-                        self.total_fees_paid += fee
-
-                        grid_profit = sell_revenue - self.usdt_per_grid - fee - (self.usdt_per_grid * self.config.fee_rate)
-                        self.total_profit += grid_profit
-                        self.num_completed_cycles += 1
-
-                        level.has_sell_order = False
-                        self.grid_levels[buy_level_idx].holding_crypto = False
-                        self.grid_levels[buy_level_idx].has_buy_order = True
-
-                        if self.is_live:
-                            bl = self.grid_levels[buy_level_idx]
-                            bl.live_order_id = self._place_live_buy(bl.price, self.usdt_per_grid / bl.price)
-
-                        self.trades.append(Trade(
-                            timestamp=datetime.now().isoformat(), side="sell",
-                            price=level.price, actual_price=current_price,
-                            amount=buy_amount, cost=sell_revenue, fee=fee, grid_level=i
-                        ))
-                        print(f"\n  SELL @ grid ${level.price:,.2f} (actual: ${current_price:,.2f})")
-                        print(f"     Amount: {buy_amount:.6f} | Revenue: ${sell_revenue:,.2f} | Fee: ${fee:,.2f}")
-                        print(f"     Grid Profit: ${grid_profit:,.2f} | Total Profit: ${self.total_profit:,.2f}")
-
-                elif level.holding_crypto:
-                    buy_price_approx = self.trades[0].actual_price if self.trades else current_price
-                    amount = self.usdt_per_grid / buy_price_approx
-                    sell_revenue = amount * current_price
-                    fee = sell_revenue * self.config.fee_rate
-
-                    if self.crypto_balance >= amount:
-                        self.crypto_balance -= amount
-                        self.usdt_balance += (sell_revenue - fee)
-                        self.total_fees_paid += fee
-
-                        grid_profit = sell_revenue - self.usdt_per_grid - fee - (self.usdt_per_grid * self.config.fee_rate)
-                        self.total_profit += grid_profit
-                        self.num_completed_cycles += 1
-
-                        level.has_sell_order = False
-                        level.holding_crypto = False
-
-                        if i - 1 >= 0:
-                            self.grid_levels[i - 1].has_buy_order = True
-                            if self.is_live:
-                                bl = self.grid_levels[i - 1]
-                                bl.live_order_id = self._place_live_buy(bl.price, self.usdt_per_grid / bl.price)
-
-                        self.trades.append(Trade(
-                            timestamp=datetime.now().isoformat(), side="sell",
-                            price=level.price, actual_price=current_price,
-                            amount=amount, cost=sell_revenue, fee=fee, grid_level=i
-                        ))
-                        print(f"\n  SELL @ grid ${level.price:,.2f} (actual: ${current_price:,.2f})")
-                        print(f"     Amount: {amount:.6f} | Revenue: ${sell_revenue:,.2f}")
-                        print(f"     Grid Profit: ${grid_profit:,.2f}")
-
+    def check_and_execute(self, current_price: float) -> bool:
+        """Feed one price to the grid. Returns True when a stop has ended the run."""
+        for fill in self.grid.on_price(current_price):
+            self._record(fill)
         self.last_price = current_price
+        if self.stopped_reason:
+            print(f"\n  {'!'*50}")
+            print(f"  {self.stopped_reason}")
+            print(f"  {'!'*50}")
+            print(f"  [SAFETY] Sold all. USDT balance: ${self.usdt_balance:,.2f}")
+            return True
+        return False
 
     def _print_status(self, current_price: float):
         crypto_value = self.crypto_balance * current_price
         total_value = self.usdt_balance + crypto_value
-        unrealized_pnl = total_value - self.config.total_investment
+        total_pnl = total_value - self.config.total_investment
+        drawdown_pct = max(self.grid.drawdown_pct(current_price), 0.0)
 
-        if total_value > self.peak_portfolio_value:
-            self.peak_portfolio_value = total_value
-        drawdown_pct = 0.0
-        if self.peak_portfolio_value > 0:
-            drawdown_pct = (self.peak_portfolio_value - total_value) / self.peak_portfolio_value * 100
-
-        active_buys = sum(1 for l in self.grid_levels if l.has_buy_order)
-        active_sells = sum(1 for l in self.grid_levels if l.has_sell_order)
-        mode_tag = "[LIVE]" if self.is_live else "[PAPER]"
+        active_buys = len(self.grid.open_buys())
+        active_sells = len(self.grid.open_sells())
         spacing_tag = "geo" if self.config.geometric else "lin"
 
         print(f"\n  +-------------------------------------------+")
-        print(f"  |  STATUS {mode_tag} @ {datetime.now().strftime('%H:%M:%S')}  ({spacing_tag})       |")
+        print(f"  |  STATUS [PAPER] @ {datetime.now().strftime('%H:%M:%S')}  ({spacing_tag})       |")
         print(f"  +-------------------------------------------+")
         print(f"  |  Price:    ${current_price:>12,.2f}              |")
         print(f"  |  USDT:     ${self.usdt_balance:>12,.2f}              |")
         print(f"  |  Crypto:    {self.crypto_balance:>12.6f}              |")
         print(f"  |  Value:    ${crypto_value:>12,.2f}              |")
         print(f"  |  Total:    ${total_value:>12,.2f}              |")
-        print(f"  |  P&L:      ${unrealized_pnl:>+12,.2f}              |")
+        print(f"  |  P&L:      ${total_pnl:>+12,.2f}              |")
         print(f"  |  Profit:   ${self.total_profit:>+12,.2f}              |")
         print(f"  |  Fees:     ${self.total_fees_paid:>12,.2f}              |")
         print(f"  |  Cycles:    {self.num_completed_cycles:>12d}              |")
@@ -547,11 +312,7 @@ class GridBot:
                 k: v for k, v in asdict(self.config).items()
                 if k not in ("api_key", "api_secret", "passphrase")
             },
-            "grid_levels": [
-                {"price": l.price, "has_buy_order": l.has_buy_order,
-                 "has_sell_order": l.has_sell_order, "holding_crypto": l.holding_crypto}
-                for l in self.grid_levels
-            ],
+            "grid_levels": self.grid.lines(),
             "trades": [asdict(t) for t in self.trades[-100:]],
             "usdt_balance": self.usdt_balance,
             "crypto_balance": self.crypto_balance,
@@ -562,7 +323,7 @@ class GridBot:
             "last_price": self.last_price,
             "last_update": datetime.now().isoformat(),
             "total_value": self.usdt_balance + (self.crypto_balance * (self.last_price or 0)),
-            "mode": "live" if self.is_live else "paper",
+            "mode": "paper",
             "geometric": self.config.geometric,
             "peak_portfolio_value": self.peak_portfolio_value,
             "stopped_reason": self.stopped_reason,
@@ -575,28 +336,22 @@ class GridBot:
 
     def _shutdown(self, current_price: float):
         self.running = False
-        self.cancel_all_live_orders()
         self._print_status(current_price)
         self._save_state()
-        mode_tag = "LIVE" if self.is_live else "PAPER"
         print(f"\n  State saved to {self.config.state_file}")
-        print(f"  Mode: {mode_tag}")
+        print(f"  Mode: PAPER")
         print(f"  Total trades: {len(self.trades)}")
         print(f"  Completed cycles: {self.num_completed_cycles}")
         print(f"  Total profit: ${self.total_profit:,.2f}")
         print(f"  Total fees: ${self.total_fees_paid:,.2f}")
+        if self.grid.unfunded_buys:
+            print(f"  Buys that came due without the USDT to pay for them: {self.grid.unfunded_buys}")
         if self.stopped_reason:
             print(f"  Stop reason: {self.stopped_reason}")
 
     def run(self):
-        mode_label = "LIVE" if self.is_live else "Paper"
-        print(f"\n  Grid Bot starting ({mode_label} mode)...")
+        print(f"\n  Grid Bot starting (Paper mode)...")
         print(f"  Fetching {self.config.symbol} price from OKX...\n")
-
-        if self.is_live:
-            print(f"  *** WARNING: LIVE TRADING MODE ***")
-            print(f"  *** Real orders will be placed on OKX ***")
-            print(f"  *** Investment: ${self.config.total_investment:,.2f} USDT ***\n")
 
         try:
             current_price = self.get_current_price()
@@ -622,7 +377,7 @@ class GridBot:
 
         def signal_handler(signum, frame):
             print(f"\n\n  Bot stopped by signal ({signum}).")
-            self._shutdown(current_price)
+            self._shutdown(self.last_price or current_price)
             sys.exit(0)
 
         signal.signal(signal.SIGINT, signal_handler)
@@ -642,11 +397,9 @@ class GridBot:
                     print(f"  Price fetch error: {e}. Retrying...")
                     continue
 
-                if self._check_safety(current_price):
+                if self.check_and_execute(current_price):
                     self._shutdown(current_price)
                     return
-
-                self.check_and_execute(current_price)
 
                 if tick_count % 12 == 0:
                     self._print_status(current_price)
@@ -654,11 +407,10 @@ class GridBot:
                     crypto_val = self.crypto_balance * current_price
                     total_val = self.usdt_balance + crypto_val
                     pnl = total_val - self.config.total_investment
-                    mode_tag = "L" if self.is_live else "P"
                     print(f"  [{datetime.now().strftime('%H:%M:%S')}] "
                           f"${current_price:>10,.2f} | "
                           f"P&L: ${pnl:>+8,.2f} | "
-                          f"Cycles: {self.num_completed_cycles} [{mode_tag}]", end="\r")
+                          f"Cycles: {self.num_completed_cycles} [P]", end="\r")
 
                 self._save_state()
 
@@ -670,6 +422,17 @@ class GridBot:
 # ─────────────────────────────────────────────
 # Interactive Setup
 # ─────────────────────────────────────────────
+
+def warn_if_steps_do_not_cover_fees(lower: float, upper: float, num_grids: int, geometric: bool, fee_rate: float) -> bool:
+    """Say so when the levels are so close that a buy and a sell cost more in fees than the step earns."""
+    step = smallest_step_pct(build_grid_levels(lower, upper, num_grids, geometric))
+    needed = break_even_step_pct(fee_rate)
+    if step <= needed:
+        print(f"\n  WARNING: the narrowest gap between two levels is {step:.3f}%. Buying and selling costs {needed:.3f}% in fees,")
+        print(f"  so a cycle across a gap that narrow loses money. Use fewer grids or a wider range.")
+        return True
+    return False
+
 
 def interactive_setup() -> GridConfig:
     print("\n" + "="*60)
@@ -688,6 +451,8 @@ def interactive_setup() -> GridConfig:
         print(f"  Max Drawdown: {existing.max_drawdown_pct}%")
         use_existing = input(f"\n  Use this config? [Y/n]: ").strip().lower()
         if use_existing != "n":
+            warn_if_steps_do_not_cover_fees(existing.lower_price, existing.upper_price, existing.num_grids,
+                                            existing.geometric, existing.fee_rate)
             existing = _setup_live_mode(existing)
             return existing
 
@@ -731,7 +496,7 @@ def interactive_setup() -> GridConfig:
     interval = int(interval) if interval else 5
 
     print(f"\n  --- Safety Settings ---")
-    max_dd = input(f"  Max drawdown % [10]: ").strip()
+    max_dd = input(f"  Max drawdown % (0 = no drawdown stop) [10]: ").strip()
     max_dd = float(max_dd) if max_dd else 10.0
 
     stop_loss = input(f"  Stop-loss price (0=disabled) [0]: ").strip()
@@ -746,7 +511,7 @@ def interactive_setup() -> GridConfig:
     print(f"\n  {'_'*50}")
     print(f"  Summary:")
     print(f"  Symbol: {symbol} | Range: ${lower:,.2f}-${upper:,.2f} | {spacing_label}")
-    print(f"  Grids: {num_grids} | Investment: ${investment:,.2f} | Per grid: ${investment/num_grids:,.2f}")
+    print(f"  Grids: {num_grids} | Investment: ${investment:,.2f} | Per grid: ${investment / (num_grids * 1.001):,.2f} plus its buying fee")
     if max_dd: print(f"  Max drawdown: {max_dd}%")
     if stop_loss > 0: print(f"  Stop-loss: ${stop_loss:,.2f}")
     if take_profit > 0: print(f"  Take-profit: ${take_profit:,.2f}")
@@ -760,6 +525,15 @@ def interactive_setup() -> GridConfig:
         else:
             print(f"    {idx:2d}  ${gp:>10,.2f}")
 
+    try:
+        Grid(lower, upper, num_grids, geometric, investment, 0.001, max_dd, stop_loss, take_profit)
+    except ValueError as e:
+        print(f"\n  These settings do not make a grid: {e}.")
+        print(f"  Nothing was saved. Start again with other settings.")
+        exit(1)
+
+    warn_if_steps_do_not_cover_fees(lower, upper, num_grids, geometric, 0.001)
+
     # Optional backtest before starting
     bt_input = input(f"\n  Run a backtest with these settings first? [Y/n]: ").strip().lower()
     if bt_input != "n":
@@ -771,10 +545,13 @@ def interactive_setup() -> GridConfig:
                 symbol=symbol, days=bt_days, num_grids=num_grids,
                 total_investment=investment, fee_rate=0.001,
                 upper_price=upper, lower_price=lower,
-                geometric=geometric,
+                geometric=geometric, max_drawdown_pct=max_dd,
+                stop_loss_price=stop_loss, take_profit_price=take_profit,
             )
             results = run_backtest(bt_cfg)
             print_results(results)
+            print(f"  The range above was set from today's price, which was not known {bt_days} days ago.")
+            print(f"  A grid started then would have been set around the price of that day.")
         except Exception as e:
             print(f"  Backtest error: {e}")
             print(f"  Skipping backtest, continuing to bot setup...")
@@ -797,32 +574,26 @@ def interactive_setup() -> GridConfig:
 
 
 def _setup_live_mode(config: GridConfig) -> GridConfig:
-    api_key = os.environ.get("OKX_API_KEY", "")
-    api_secret = os.environ.get("OKX_API_SECRET", "")
-    passphrase = os.environ.get("OKX_PASSPHRASE", "")
-
-    if api_key and api_secret and passphrase:
-        config.api_key = api_key
-        config.api_secret = api_secret
-        config.passphrase = passphrase
-        print(f"\n  OKX API keys detected.")
-        live_input = input(f"  Enable LIVE trading? (real money!) [y/N]: ").strip().lower()
-        if live_input == "y":
-            confirm = input(f"  Type YES to confirm: ").strip()
-            if confirm == "YES":
-                config.live = True
-                print(f"  LIVE MODE ENABLED.")
-            else:
-                config.live = False
-                print(f"  Paper mode.")
-        else:
-            config.live = False
-    else:
-        config.live = False
+    """Live trading was taken out of this version. API keys in the environment are not used; their values are never read."""
+    config.live = False
+    config.api_key = config.api_secret = config.passphrase = ""
+    if any(name in os.environ for name in ("OKX_API_KEY", "OKX_API_SECRET", "OKX_PASSPHRASE")):
+        print(f"\n  OKX API keys are set in the environment. They are not used:")
+        print(f"  live trading was taken out of this version. Running in paper mode.")
     return config
 
 
-if __name__ == "__main__":
+def main():
     config = interactive_setup()
-    bot = GridBot(config)
+    try:
+        bot = GridBot(config)
+    except ValueError as e:
+        print(f"\n  The saved settings do not make a grid: {e}.")
+        print(f"  Delete {CONFIG_FILE} or answer 'n' to 'Use this config?' and set it up again.")
+        return 1
     bot.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -6,3 +6,6 @@ __pycache__/
 *.pyc
 .env
 SESSION.md
+data_cache/
+results_*/
+.pytest_cache/

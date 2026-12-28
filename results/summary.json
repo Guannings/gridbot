@@ -1,0 +1,551 @@
+{
+  "symbol": "BTC/USDT",
+  "first_day": "2023-01-01",
+  "last_day": "2026-12-27",
+  "days": 1457,
+  "candles": 419616,
+  "candles_md5": "51aa73f889fb115b7e386fcfb3fdb190",
+  "stretches_end_to_end": {
+    "30": 48,
+    "60": 24,
+    "90": 16
+  },
+  "last_window_starts": {
+    "30": "2026-11-28",
+    "60": "2026-10-29",
+    "90": "2026-09-29"
+  },
+  "settings": {
+    "num_grids": 10,
+    "geometric": true,
+    "range_pct": 5.0,
+    "fee_rate": 0.001,
+    "total_investment": 10000.0,
+    "stop_at_drawdown_pct": 10.0,
+    "flat_means_within_pct": 5.0
+  },
+  "readme_windows_end": "2026-04-15T04:30",
+  "readme_windows": {
+    "30": {
+      "printed_in_april_2026": {
+        "grid": 4.6,
+        "hold": 0.8
+      },
+      "published_code_run_again": {
+        "grid": 4.720667163915186,
+        "hold": 0.8272055081899666
+      },
+      "start_price": 73610.9,
+      "hold": 0.9408932644486154,
+      "range_from_the_whole_window": {
+        "lower": 66967.73,
+        "upper": 74016.97,
+        "start_price_inside": true,
+        "grid": 5.100594656634257,
+        "grid_without_stop": 5.100594656634257,
+        "stopped": false
+      },
+      "range_around_the_starting_price": {
+        "lower": 69930.35,
+        "upper": 77291.44,
+        "grid": 3.383029328887551,
+        "grid_without_stop": 3.383029328887551,
+        "stopped": false
+      }
+    },
+    "60": {
+      "printed_in_april_2026": {
+        "grid": 16.1,
+        "hold": 7.6
+      },
+      "published_code_run_again": {
+        "grid": 13.935152339096804,
+        "hold": 7.840803702698497
+      },
+      "start_price": 68911.4,
+      "hold": 7.82468503034332,
+      "range_from_the_whole_window": {
+        "lower": 65849.3,
+        "upper": 72780.8,
+        "start_price_inside": true,
+        "grid": 14.125514694345839,
+        "grid_without_stop": 14.125514694345839,
+        "stopped": false
+      },
+      "range_around_the_starting_price": {
+        "lower": 65465.83,
+        "upper": 72356.97,
+        "grid": 14.226708493995757,
+        "grid_without_stop": 14.226708493995757,
+        "stopped": false
+      }
+    },
+    "90": {
+      "printed_in_april_2026": {
+        "grid": -4.3,
+        "hold": -22.8
+      },
+      "published_code_run_again": {
+        "grid": -3.479594377047779,
+        "hold": -22.8178368614204
+      },
+      "start_price": 96248.9,
+      "hold": -22.800676163571733,
+      "range_from_the_whole_window": {
+        "lower": 74680.07,
+        "upper": 82541.13,
+        "start_price_inside": false,
+        "grid": -8.747935760561742,
+        "grid_without_stop": -2.12745918360195,
+        "stopped": true
+      },
+      "range_around_the_starting_price": {
+        "lower": 91436.45,
+        "upper": 101061.35,
+        "grid": -9.677232687928754,
+        "grid_without_stop": -21.490831613097182,
+        "stopped": true
+      }
+    }
+  },
+  "by_length": {
+    "30": {
+      "all": {
+        "windows": 1428,
+        "grid_median": 1.846066676593182,
+        "grid_mean": -0.3853820832206837,
+        "hold_median": 1.7446474470290463,
+        "hold_mean": 3.0232031432459343,
+        "grid_lowest": -10.090000000000018,
+        "grid_highest": 11.894952598708114,
+        "hold_lowest": -43.493636044075075,
+        "hold_highest": 58.657726858481965,
+        "grid_ahead_of_hold": 749,
+        "grid_ahead_of_hold_pct": 52.450980392156865,
+        "grid_lost_money": 501,
+        "grid_lost_money_pct": 35.08403361344538,
+        "hold_lost_money": 627,
+        "hold_lost_money_pct": 43.90756302521008,
+        "stopped": 435,
+        "stopped_pct": 30.462184873949578,
+        "stop_left_the_grid_better_off_pct": 46.89655172413793,
+        "without_stop": {
+          "grid_median": 2.434916705260066,
+          "grid_mean": -0.25736429881523143,
+          "grid_lowest": -42.65044060819857,
+          "grid_highest": 11.894952598708114,
+          "grid_ahead_of_hold_pct": 60.08403361344538,
+          "grid_lost_money_pct": 27.030812324929972
+        },
+        "stop_at_candle_low": {
+          "grid_median": 1.846066676593182,
+          "grid_mean": -0.6852728840743791,
+          "grid_lowest": -17.356427888168618,
+          "grid_ahead_of_hold_pct": 49.43977591036415
+        },
+        "in_range_median_pct": 54.94791666666667,
+        "cycles_median": 29.0
+      },
+      "up": {
+        "windows": 572,
+        "grid_median": 2.8091846494602395,
+        "grid_mean": 2.2177943040689283,
+        "hold_median": 13.421375992611466,
+        "hold_mean": 17.147747388221685,
+        "grid_lowest": -10.089758788124291,
+        "grid_highest": 9.321994705970756,
+        "hold_lowest": 5.028397602453217,
+        "hold_highest": 58.657726858481965,
+        "grid_ahead_of_hold": 23,
+        "grid_ahead_of_hold_pct": 4.020979020979021,
+        "grid_lost_money": 49,
+        "grid_lost_money_pct": 8.566433566433567,
+        "hold_lost_money": 0,
+        "hold_lost_money_pct": 0.0,
+        "stopped": 49,
+        "stopped_pct": 8.566433566433567,
+        "stop_left_the_grid_better_off_pct": 0.0,
+        "without_stop": {
+          "grid_median": 3.1308007573392023,
+          "grid_mean": 3.39044017104704,
+          "grid_lowest": 1.3618800854356414,
+          "grid_highest": 9.321994705970756,
+          "grid_ahead_of_hold_pct": 4.020979020979021,
+          "grid_lost_money_pct": 0.0
+        },
+        "stop_at_candle_low": {
+          "grid_median": 2.8091846494602395,
+          "grid_mean": 2.191600694992201,
+          "grid_lowest": -10.549062633993,
+          "grid_ahead_of_hold_pct": 4.020979020979021
+        },
+        "in_range_median_pct": 38.47222222222222,
+        "cycles_median": 23.0
+      },
+      "flat": {
+        "windows": 467,
+        "grid_median": 3.3742755710983694,
+        "grid_mean": 2.3789185208423493,
+        "hold_median": -0.2099916980026289,
+        "hold_mean": -0.08905046940306566,
+        "grid_lowest": -9.998030448200115,
+        "grid_highest": 11.894952598708114,
+        "hold_lowest": -4.938679750751822,
+        "hold_highest": 4.913102379209489,
+        "grid_ahead_of_hold": 390,
+        "grid_ahead_of_hold_pct": 83.5117773019272,
+        "grid_lost_money": 77,
+        "grid_lost_money_pct": 16.488222698072803,
+        "hold_lost_money": 238,
+        "hold_lost_money_pct": 50.96359743040685,
+        "stopped": 59,
+        "stopped_pct": 12.633832976445397,
+        "stop_left_the_grid_better_off_pct": 0.0,
+        "without_stop": {
+          "grid_median": 3.661216288519427,
+          "grid_mean": 3.805426819037998,
+          "grid_lowest": -1.807797984898716,
+          "grid_highest": 11.894952598708114,
+          "grid_ahead_of_hold_pct": 95.50321199143468,
+          "grid_lost_money_pct": 4.710920770877944
+        },
+        "stop_at_candle_low": {
+          "grid_median": 3.3742755710983694,
+          "grid_mean": 2.3027762899766278,
+          "grid_lowest": -12.50459975622578,
+          "grid_ahead_of_hold_pct": 83.5117773019272
+        },
+        "in_range_median_pct": 78.3449074074074,
+        "cycles_median": 43
+      },
+      "down": {
+        "windows": 389,
+        "grid_median": -8.567902445381952,
+        "grid_mean": -7.531770966580823,
+        "hold_median": -11.72516852749105,
+        "hold_mean": -14.00974511130174,
+        "grid_lowest": -10.090000000000018,
+        "grid_highest": 4.429250735934711,
+        "hold_lowest": -43.493636044075075,
+        "hold_highest": -5.029062553979891,
+        "grid_ahead_of_hold": 336,
+        "grid_ahead_of_hold_pct": 86.37532133676092,
+        "grid_lost_money": 375,
+        "grid_lost_money_pct": 96.40102827763496,
+        "hold_lost_money": 389,
+        "hold_lost_money_pct": 100.0,
+        "stopped": 327,
+        "stopped_pct": 84.06169665809769,
+        "stop_left_the_grid_better_off_pct": 62.38532110091744,
+        "without_stop": {
+          "grid_median": -8.779795398410242,
+          "grid_mean": -10.498669205752705,
+          "grid_lowest": -42.65044060819857,
+          "grid_highest": 4.429250735934711,
+          "grid_ahead_of_hold_pct": 100.0,
+          "grid_lost_money_pct": 93.573264781491
+        },
+        "stop_at_candle_low": {
+          "grid_median": -8.97802033221029,
+          "grid_mean": -8.502729571755367,
+          "grid_lowest": -17.356427888168618,
+          "grid_ahead_of_hold_pct": 75.32133676092545
+        },
+        "in_range_median_pct": 40.763888888888886,
+        "cycles_median": 18
+      }
+    },
+    "60": {
+      "all": {
+        "windows": 1398,
+        "grid_median": 1.6130959834385339,
+        "grid_mean": -0.6266849098475566,
+        "hold_median": 4.115693341806747,
+        "hold_mean": 6.705405066084937,
+        "grid_lowest": -10.090000000000018,
+        "grid_highest": 15.9955770189326,
+        "hold_lowest": -49.64706459904223,
+        "hold_highest": 74.83753600232218,
+        "grid_ahead_of_hold": 589,
+        "grid_ahead_of_hold_pct": 42.13161659513591,
+        "grid_lost_money": 622,
+        "grid_lost_money_pct": 44.49213161659514,
+        "hold_lost_money": 607,
+        "hold_lost_money_pct": 43.41917024320458,
+        "stopped": 621,
+        "stopped_pct": 44.4206008583691,
+        "stop_left_the_grid_better_off_pct": 47.34299516908212,
+        "without_stop": {
+          "grid_median": 2.986936258197966,
+          "grid_mean": -0.28845633116001596,
+          "grid_lowest": -47.6896119365457,
+          "grid_highest": 17.489658080064054,
+          "grid_ahead_of_hold_pct": 53.934191702432045,
+          "grid_lost_money_pct": 29.399141630901287
+        },
+        "stop_at_candle_low": {
+          "grid_median": 1.613095983438543,
+          "grid_mean": -1.14012279311135,
+          "grid_lowest": -17.413503109505182,
+          "grid_ahead_of_hold_pct": 39.12732474964235
+        },
+        "in_range_median_pct": 38.072916666666664,
+        "cycles_median": 34.0
+      },
+      "up": {
+        "windows": 683,
+        "grid_median": 3.3720337277488035,
+        "grid_mean": 3.1412000434696212,
+        "hold_median": 22.386416174436523,
+        "hold_mean": 25.006634109686157,
+        "grid_lowest": -10.089758788124291,
+        "grid_highest": 15.9955770189326,
+        "hold_lowest": 5.08146675977154,
+        "hold_highest": 74.83753600232218,
+        "grid_ahead_of_hold": 38,
+        "grid_ahead_of_hold_pct": 5.563689604685212,
+        "grid_lost_money": 85,
+        "grid_lost_money_pct": 12.445095168374817,
+        "hold_lost_money": 0,
+        "hold_lost_money_pct": 0.0,
+        "stopped": 85,
+        "stopped_pct": 12.445095168374817,
+        "stop_left_the_grid_better_off_pct": 0.0,
+        "without_stop": {
+          "grid_median": 4.095674790286903,
+          "grid_mean": 4.890420807213996,
+          "grid_lowest": 1.3618800854356414,
+          "grid_highest": 15.9955770189326,
+          "grid_ahead_of_hold_pct": 6.881405563689605,
+          "grid_lost_money_pct": 0.0
+        },
+        "stop_at_candle_low": {
+          "grid_median": 3.3720337277488035,
+          "grid_mean": 3.096634844846017,
+          "grid_lowest": -12.228803795020085,
+          "grid_ahead_of_hold_pct": 5.563689604685212
+        },
+        "in_range_median_pct": 29.658564814814813,
+        "cycles_median": 34
+      },
+      "flat": {
+        "windows": 272,
+        "grid_median": 2.265330543063155,
+        "grid_mean": 0.5570680396292204,
+        "hold_median": -0.9759848469395291,
+        "hold_mean": -0.5970758198497235,
+        "grid_lowest": -10.08039931738609,
+        "grid_highest": 15.64665266794118,
+        "hold_lowest": -4.985503778454263,
+        "hold_highest": 4.98219229814287,
+        "grid_ahead_of_hold": 152,
+        "grid_ahead_of_hold_pct": 55.88235294117647,
+        "grid_lost_money": 117,
+        "grid_lost_money_pct": 43.01470588235294,
+        "hold_lost_money": 164,
+        "hold_lost_money_pct": 60.29411764705882,
+        "stopped": 117,
+        "stopped_pct": 43.01470588235294,
+        "stop_left_the_grid_better_off_pct": 0.0,
+        "without_stop": {
+          "grid_median": 5.900477045618982,
+          "grid_mean": 6.186547168962218,
+          "grid_lowest": -2.1935650084267766,
+          "grid_highest": 17.489658080064054,
+          "grid_ahead_of_hold_pct": 97.05882352941177,
+          "grid_lost_money_pct": 3.308823529411765
+        },
+        "stop_at_candle_low": {
+          "grid_median": 2.265330543063155,
+          "grid_mean": 0.07324525374230081,
+          "grid_lowest": -15.408864398655206,
+          "grid_ahead_of_hold_pct": 55.88235294117647
+        },
+        "in_range_median_pct": 59.93055555555556,
+        "cycles_median": 52.5
+      },
+      "down": {
+        "windows": 443,
+        "grid_median": -8.036691854347792,
+        "grid_mean": -7.162680903918247,
+        "hold_median": -15.217802104714428,
+        "hold_mean": -17.027020748374213,
+        "grid_lowest": -10.090000000000018,
+        "grid_highest": 9.788314200925214,
+        "hold_lowest": -49.64706459904223,
+        "hold_highest": -5.04013233614586,
+        "grid_ahead_of_hold": 399,
+        "grid_ahead_of_hold_pct": 90.06772009029346,
+        "grid_lost_money": 420,
+        "grid_lost_money_pct": 94.80812641083521,
+        "hold_lost_money": 443,
+        "hold_lost_money_pct": 100.0,
+        "stopped": 419,
+        "stopped_pct": 94.5823927765237,
+        "stop_left_the_grid_better_off_pct": 70.16706443914082,
+        "without_stop": {
+          "grid_median": -11.171333629823438,
+          "grid_mean": -12.248668605522766,
+          "grid_lowest": -47.6896119365457,
+          "grid_highest": 11.870338520302539,
+          "grid_ahead_of_hold_pct": 100.0,
+          "grid_lost_money_pct": 90.74492099322799
+        },
+        "stop_at_candle_low": {
+          "grid_median": -8.618818575907662,
+          "grid_mean": -8.417191812228902,
+          "grid_lowest": -17.413503109505182,
+          "grid_ahead_of_hold_pct": 80.58690744920993
+        },
+        "in_range_median_pct": 34.664351851851855,
+        "cycles_median": 26
+      }
+    },
+    "90": {
+      "all": {
+        "windows": 1368,
+        "grid_median": -2.216916325102857,
+        "grid_mean": -1.1857769534939528,
+        "hold_median": 6.289192504318969,
+        "hold_mean": 10.617985971367872,
+        "grid_lowest": -10.090000000000018,
+        "grid_highest": 19.9219056537956,
+        "hold_lowest": -47.74618022206447,
+        "hold_highest": 84.14289195955777,
+        "grid_ahead_of_hold": 565,
+        "grid_ahead_of_hold_pct": 41.301169590643276,
+        "grid_lost_money": 719,
+        "grid_lost_money_pct": 52.55847953216374,
+        "hold_lost_money": 553,
+        "hold_lost_money_pct": 40.42397660818713,
+        "stopped": 740,
+        "stopped_pct": 54.09356725146199,
+        "stop_left_the_grid_better_off_pct": 40.67567567567568,
+        "without_stop": {
+          "grid_median": 3.0521585088746903,
+          "grid_mean": 0.04870066550648179,
+          "grid_lowest": -44.39955243072484,
+          "grid_highest": 22.025979374951348,
+          "grid_ahead_of_hold_pct": 52.48538011695907,
+          "grid_lost_money_pct": 31.432748538011694
+        },
+        "stop_at_candle_low": {
+          "grid_median": -2.668235348454309,
+          "grid_mean": -1.7707520162316073,
+          "grid_lowest": -17.413503109505182,
+          "grid_ahead_of_hold_pct": 39.03508771929825
+        },
+        "in_range_median_pct": 31.880787037037038,
+        "cycles_median": 38.0
+      },
+      "up": {
+        "windows": 710,
+        "grid_median": 3.1307910550356794,
+        "grid_mean": 2.1722200296690097,
+        "hold_median": 26.660544415978727,
+        "hold_mean": 32.17859252937192,
+        "grid_lowest": -10.090000000000018,
+        "grid_highest": 19.05100329336481,
+        "hold_lowest": 5.134785406018891,
+        "hold_highest": 84.14289195955777,
+        "grid_ahead_of_hold": 39,
+        "grid_ahead_of_hold_pct": 5.492957746478874,
+        "grid_lost_money": 161,
+        "grid_lost_money_pct": 22.676056338028168,
+        "hold_lost_money": 0,
+        "hold_lost_money_pct": 0.0,
+        "stopped": 163,
+        "stopped_pct": 22.95774647887324,
+        "stop_left_the_grid_better_off_pct": 0.0,
+        "without_stop": {
+          "grid_median": 4.578102949374179,
+          "grid_mean": 5.628915258165647,
+          "grid_lowest": 1.3618800854356414,
+          "grid_highest": 22.025979374951348,
+          "grid_ahead_of_hold_pct": 9.15492957746479,
+          "grid_lost_money_pct": 0.0
+        },
+        "stop_at_candle_low": {
+          "grid_median": 3.095915942939391,
+          "grid_mean": 1.8799620046296144,
+          "grid_lowest": -17.356427888168618,
+          "grid_ahead_of_hold_pct": 5.492957746478874
+        },
+        "in_range_median_pct": 24.220679012345677,
+        "cycles_median": 33.0
+      },
+      "flat": {
+        "windows": 183,
+        "grid_median": -4.528168259628437,
+        "grid_mean": -1.6409345944978764,
+        "hold_median": 0.42630579157401816,
+        "hold_mean": 0.19215920247593993,
+        "grid_lowest": -10.030035118957967,
+        "grid_highest": 19.9219056537956,
+        "hold_lowest": -4.986513868573963,
+        "hold_highest": 4.982735702243548,
+        "grid_ahead_of_hold": 78,
+        "grid_ahead_of_hold_pct": 42.62295081967213,
+        "grid_lost_money": 107,
+        "grid_lost_money_pct": 58.46994535519126,
+        "hold_lost_money": 78,
+        "hold_lost_money_pct": 42.62295081967213,
+        "stopped": 112,
+        "stopped_pct": 61.20218579234973,
+        "stop_left_the_grid_better_off_pct": 0.0,
+        "without_stop": {
+          "grid_median": 5.828849913582781,
+          "grid_mean": 7.035533453457378,
+          "grid_lowest": -1.312183405063661,
+          "grid_highest": 20.043295091729416,
+          "grid_ahead_of_hold_pct": 97.26775956284153,
+          "grid_lost_money_pct": 2.185792349726776
+        },
+        "stop_at_candle_low": {
+          "grid_median": -5.617811771717789,
+          "grid_mean": -2.213663020636101,
+          "grid_lowest": -17.243511042578756,
+          "grid_ahead_of_hold_pct": 40.98360655737705
+        },
+        "in_range_median_pct": 41.31944444444444,
+        "cycles_median": 50
+      },
+      "down": {
+        "windows": 475,
+        "grid_median": -6.824342889840991,
+        "grid_mean": -6.0297432897928696,
+        "hold_median": -16.309104290748515,
+        "hold_mean": -17.59276004437034,
+        "grid_lowest": -10.09,
+        "grid_highest": 11.375504803885597,
+        "hold_lowest": -47.74618022206447,
+        "hold_highest": -5.073934279897166,
+        "grid_ahead_of_hold": 448,
+        "grid_ahead_of_hold_pct": 94.3157894736842,
+        "grid_lost_money": 451,
+        "grid_lost_money_pct": 94.94736842105263,
+        "hold_lost_money": 475,
+        "hold_lost_money_pct": 100.0,
+        "stopped": 465,
+        "stopped_pct": 97.89473684210527,
+        "stop_left_the_grid_better_off_pct": 64.73118279569893,
+        "without_stop": {
+          "grid_median": -9.87924039811669,
+          "grid_mean": -10.984020936563036,
+          "grid_lowest": -44.39955243072484,
+          "grid_highest": 11.504180198341455,
+          "grid_ahead_of_hold_pct": 100.0,
+          "grid_lost_money_pct": 89.6842105263158
+        },
+        "stop_at_candle_low": {
+          "grid_median": -7.642262138610731,
+          "grid_mean": -7.056971470979913,
+          "grid_lowest": -17.413503109505182,
+          "grid_ahead_of_hold_pct": 88.42105263157895
+        },
+        "in_range_median_pct": 35.13503086419753,
+        "cycles_median": 41
+      }
+    }
+  }
+}
