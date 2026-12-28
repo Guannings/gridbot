@@ -1,10 +1,12 @@
-# **Grid Trading Bot — Paper & Live Trading on OKX**
+# **Grid Trading Bot — Paper Trading on OKX Prices**
 
 Author: [PARVAUX]
 
-Date: 18 April 2026
+Date: 18 April 2026 (checked and corrected in December 2026: see [Corrections](#corrections-december-2026))
 
 Tech Stack: Python, ccxt, OKX API
+
+A grid bot that follows live OKX prices and keeps its books on paper (no orders are sent), a backtester that runs the same grid logic on past prices, and a study of how that grid did over every 30-, 60- and 90-day window since 2023. Live trading was taken out of this version ([section 6](#6-live-trading-not-in-this-version)).
 
 # **IMPORTANT LEGAL DISCLAIMER AND RISK DISCLOSURE**
 
@@ -75,35 +77,78 @@ $70,000 ─── BUY
 
 **How it works:**
 1. Define a price range and number of grid levels
-2. Buy orders placed below current price, sell orders above
+2. Buy orders placed below current price, sell orders above (the level nearest the current price carries no order)
 3. Price drops to a buy level → bot buys, places sell one level up
 4. Price rises to a sell level → bot sells, places buy one level down
 5. Each buy→sell cycle = profit (grid spread minus fees)
 
+What is sold above the starting price has to be owned first: the bot buys that inventory at the starting price. A grid therefore starts partly in the coin and partly in USDT.
+
 ## **2. Backtest Results**
 
-Backtested on BTC/USDT using **realistic high/low candle fills** (not just close prices).
+The bot's suggested grid (10 grids, ±5% around the price at the start, geometric spacing, 0.1% fee, stop at a 10% drawdown) was run on BTC/USDT over every 30-, 60- and 90-day window that starts at midnight UTC and fits between 2023-01-01 and 2026-12-27 (the last 30-day window starts on 2026-11-28). The prices are 419,616 five-minute candles from OKX. Each window starts fresh, with the grid centred on its own first price.
 
-**Best config: 10 grids, ±5% range, geometric spacing**
+Two words used below. A *candle* is the summary of five minutes of trading: the price it opened at, its high, its low and the price it closed at. *Drawdown* is the fall from the best value reached so far.
 
-| Period | Grid Return | Buy & Hold | Grid vs B&H |
-|--------|------------|------------|-------------|
-| 30d (choppy) | +4.6% | +0.8% | **+3.8%** |
-| 60d (mixed) | +16.1% | +7.6% | **+8.5%** |
-| 90d (downtrend) | -4.3% | -22.8% | **+18.5%** |
+| | 30 days | 60 days | 90 days |
+|---|---|---|---|
+| Windows | 1,428 | 1,398 | 1,368 |
+| Grid: median (the middle result) | +1.8% | +1.6% | -2.2% |
+| Grid: average | -0.4% | -0.6% | -1.2% |
+| Buy & hold: median | +1.7% | +4.1% | +6.3% |
+| Buy & hold: average | +3.0% | +6.7% | +10.6% |
+| Windows in which the grid did better than buy & hold | 52% | 42% | 41% |
+| Windows that lost money: grid / buy & hold | 35% / 44% | 44% / 43% | 53% / 40% |
+| Grid: lowest and highest result | -10.1% / +11.9% | -10.1% / +16.0% | -10.1% / +19.9% |
+| Buy & hold: lowest and highest result | -43.5% / +58.7% | -49.6% / +74.8% | -47.7% / +84.1% |
+| Windows ended early by the 10% drawdown stop | 30% | 44% | 54% |
 
-Annualized: **~57% APR** in choppy markets. Grid consistently outperforms buy & hold.
+The same windows by what the price did over them:
+
+| Window | Over the window, the price | Windows | Grid: median | Buy & hold: median | Grid did better | Ended by the stop |
+|--------|----------------------------|---------|--------------|--------------------|-----------------|-------------------|
+| 30 days | rose more than 5% | 572 | +2.8% | +13.4% | 4% | 9% |
+| 30 days | stayed within 5% | 467 | +3.4% | -0.2% | 84% | 13% |
+| 30 days | fell more than 5% | 389 | -8.6% | -11.7% | 86% | 84% |
+| 60 days | rose more than 5% | 683 | +3.4% | +22.4% | 6% | 12% |
+| 60 days | stayed within 5% | 272 | +2.3% | -1.0% | 56% | 43% |
+| 60 days | fell more than 5% | 443 | -8.0% | -15.2% | 90% | 95% |
+| 90 days | rose more than 5% | 710 | +3.1% | +26.7% | 5% | 23% |
+| 90 days | stayed within 5% | 183 | -4.5% | +0.4% | 43% | 61% |
+| 90 days | fell more than 5% | 475 | -6.8% | -16.3% | 94% | 98% |
+
+![Every 30-day window: the grid's result against buying and holding](results/grid_vs_hold.png)
+
+**The drawdown stop.** The stop caps the loss at about 10% below the best value reached, and it ends many windows early. The same grid without it:
+
+| | 30 days | 60 days | 90 days |
+|---|---|---|---|
+| Grid without the stop: median | +2.4% | +3.0% | +3.1% |
+| Grid without the stop: average | -0.3% | -0.3% | +0.0% |
+| Did better than buy & hold | 60% | 54% | 52% |
+| Lost money | 27% | 29% | 31% |
+| Lowest and highest result | -42.7% / +11.9% | -47.7% / +17.5% | -44.4% / +22.0% |
+| Of the windows the stop ended, those that ended higher than they would have without it | 47% | 47% | 41% |
+
+**What these numbers rest on.**
+
+- Neighbouring windows share most of their days, so the windows are not independent results: the period holds 48 thirty-day stretches end to end, 24 of sixty days and 16 of ninety.
+- A candle gives only four prices. Orders are taken to fill at their own level as the price passes it, and the stop to sell at the price where its limit is reached. That is what a bot looking at the price every 5 seconds gets, unless the fall is faster than that. At the other extreme, with the stop selling at the low of the candle in which its limit is passed, the lowest result is -17.4%, the grid did better than buy & hold in 49% / 39% / 39% of the windows, and its averages are -0.7% / -1.1% / -1.8% (30 / 60 / 90 days).
+- Buy & hold is the change in the price over the window, with no fee.
+- The settings are the ones the bot suggests. The earlier version of this page called them its best configuration after looking at windows that ended in April 2026, and those days are part of this period.
+
+`python evaluate.py` produces these numbers and the figure in [`results/`](results/).
 
 ## **3. Prerequisites**
 
-**a. Python 3.10+**
+**a. Python 3.11+**
 
-**b. ccxt library**
+**b. The libraries in `requirements.txt`** (ccxt for the prices; numpy and matplotlib for the window study)
 ```bash
-pip install ccxt
+pip install -r requirements.txt
 ```
 
-**c. OKX Account** (for live trading only — paper trading needs no account)
+No OKX account is needed: the bot only reads public prices.
 
 ## **4. Quick Start**
 
@@ -115,40 +160,52 @@ cd gridbot
 # Install dependencies
 pip install -r requirements.txt
 
-# Run the bot (paper trading by default)
+# Run the bot (paper trading)
 python grid_bot.py
 ```
 
-The interactive setup will walk you through: pair selection, grid range, number of grids, spacing mode, investment amount, and safety settings. After setup, you can **run a backtest with your exact config** before starting — pick any period (30, 90, 180, 365 days) to see how your settings would have performed historically.
+The interactive setup will walk you through: pair selection, grid range, number of grids, spacing mode, investment amount, and safety settings. After setup, you can **run a backtest with your exact config** before starting — pick any period (30, 90, 180, 365 days) to see how your settings would have performed historically. That run uses the range you have just chosen from today's price, which was not known at the time; a grid started then would have been set around the price of that day. The backtester says so when the price at the start of the period was outside your range.
 
 ## **5. Backtesting**
 
 ```bash
-# Single backtest with defaults
+# Single backtest with defaults (the last 30 days)
 python backtest.py --days 30
 
 # Custom backtest
 python backtest.py --grids 10 --range-pct 5 --geometric --days 60
 
-# Parameter sweep — finds optimal settings automatically
+# A window that ends on a given day, so that the run can be repeated
+python backtest.py --grids 10 --range-pct 5 --geometric --days 30 --end 2026-04-14
+
+# Without the bot's 10% drawdown stop
+python backtest.py --days 30 --max-drawdown 0
+
+# Parameter sweep — every combination on the same window, highest return first
 python backtest.py --sweep --days 30
 
 # Test on ETH
 python backtest.py --symbol ETH/USDT --sweep --days 30
+
+# Every 30-, 60- and 90-day window since 2023 (section 2)
+python evaluate.py
 ```
 
-## **6. Live Trading Setup**
+The backtester runs the same grid code as the bot (`grid_engine.py`). When no range is given, the grid is centred on the price at the start of the window. The setting at the top of a sweep was picked by looking at those same days.
 
-**API keys are read from environment variables only — never stored on disk.**
+## **6. Live Trading: Not in This Version**
 
-```bash
-export OKX_API_KEY="your-key"
-export OKX_API_SECRET="your-secret"
-export OKX_PASSPHRASE="your-passphrase"
-python grid_bot.py
-```
+The bot runs on paper only. The earlier version could send real limit orders to OKX, but it kept its books from the prices it saw and never read back what the exchange had actually filled, so its books and the account could drift apart. That part was taken out in December 2026.
 
-The bot will detect the API keys and ask for **double confirmation** before enabling live mode.
+Before real orders can come back, the bot has to:
+
+1. buy its starting inventory on the exchange (the earlier version only booked that purchase on paper);
+2. take its fills from the exchange's own record of each order, not from the price passing a level;
+3. read the account's balances back and stop when they disagree with its books;
+4. reload its state after a restart, instead of laying a second grid over orders still resting;
+5. be tried on OKX demo trading first.
+
+API keys set in the environment are not used.
 
 ## **7. Running 24/7**
 
@@ -168,15 +225,16 @@ Open `grid_bot_dashboard.html` in a browser and load `grid_bot_state.json` to se
 
 | Feature | Description |
 |---------|-------------|
-| Paper trading | Default mode — simulates with real OKX prices |
-| Live trading | Real limit orders on OKX (opt-in, double confirmation) |
+| Paper trading | The only mode — simulates with real OKX prices |
 | Geometric spacing | Percentage-based grid levels — better for crypto |
-| Backtester | High/low candle simulation, parameter sweep |
+| Backtester | Same grid code as the bot, high/low candle simulation, parameter sweep |
+| Window study | Every 30-, 60- and 90-day window since 2023 (`evaluate.py`) |
 | Max drawdown stop | Auto-stops if portfolio drops X% from peak |
 | Stop-loss | Hard price floor — sells everything and exits |
 | Take-profit | Hard price ceiling — sells everything and exits |
-| Config persistence | Saves to config.json, API keys stay in env vars |
-| Graceful shutdown | Ctrl+C cancels all live orders before exiting |
+| Fee check | Warns when two levels are closer together than the fees of a buy and a sell |
+| Config persistence | Saves to config.json |
+| Graceful shutdown | Ctrl+C saves the state and prints a summary |
 
 ## **10. Regime Detection — Why We Don't Have It**
 
@@ -196,16 +254,55 @@ We tested 3 approaches to auto-adjust the grid when price trends out of range. A
 
 **Takeaway:** Grid bots are fundamentally a ranging strategy. The grid going idle when price leaves the range is a feature, not a bug. Manual range adjustment when price stabilizes at a new level is safer than algorithmic auto-adjustment.
 
-> Detailed backtest data in `SESSION.md`.
+> The code for these experiments is not in this repository, so the figures in this section cannot be reproduced from it. Its "static" figures came from the earlier backtester, before the corrections listed at the end of this page.
 
 ## **11. Project Structure**
 
 ```
 gridbot/
-├── grid_bot.py              # Main bot (paper + live)
+├── grid_engine.py           # The grid itself: levels, orders, fills, stops (used by everything below)
+├── grid_bot.py              # Main bot (paper trading on live prices)
 ├── backtest.py              # Backtester with parameter sweep
+├── evaluate.py              # The grid over every 30-, 60- and 90-day window
+├── results/                 # What evaluate.py wrote: windows.csv, summary.json, grid_vs_hold.png
+├── legacy/backtest_published.py  # The backtester as it was before December 2026, kept to run the old table again
+├── tests/                   # Tests (made-up prices and a made-up exchange; nothing is downloaded)
 ├── grid_bot_dashboard.html  # Browser dashboard
 ├── requirements.txt         # Python dependencies
 ├── config.json              # Saved settings (auto-created, gitignored)
 └── grid_bot_state.json      # Live state for dashboard (auto-created, gitignored)
 ```
+
+## **12. Running the Tests**
+
+```bash
+pip install pytest
+python -m pytest
+```
+
+# **Corrections, December 2026**
+
+**The results table.** Section 2 used to show three windows, with the line "Annualized: ~57% APR in choppy markets. Grid consistently outperforms buy & hold." When those runs were made is not recorded. Their buy-and-hold figures are matched most closely by windows ending on the morning of 15 April 2026 (UTC), and that moment was used to run them again:
+
+| Window | Printed in April 2026 | Published code, run again | New engine, range set from the whole window, no stop | New engine, range set from the starting price, no stop | The same with the 10% stop | Buy & hold |
+|--------|-----------------------|---------------------------|------------------------------------------------------|--------------------------------------------------------|----------------------------|------------|
+| 30 days | +4.6% | +4.7% | +5.1% | +3.4% | +3.4% | +0.9% |
+| 60 days | +16.1% | +13.9% | +14.1% | +14.2% | +14.2% | +7.8% |
+| 90 days | -4.3% | -3.5% | -2.1% | -21.5% | -9.7% (stopped) | -22.8% |
+
+- At that moment the published code gives +4.7% for the 30-day window, as printed. For the 60- and 90-day windows it gives +13.9% and -3.5%, not the +16.1% and -4.3% that were printed.
+- The published backtester centred the grid on the midpoint between the lowest and the highest price of the whole window, which is only known once the window is over. For the 90-day window that range (74,680 to 82,541) lay entirely below the price the window started at (96,249), so the grid began without coins and bought only once the price had fallen into it. Centred on the price at the start, the same window ends at -21.5% without the stop and at -9.7% with it.
+- "~57% APR" is about twelve times a 30-day result of +4.7%. The backtester no longer prints an annualised figure.
+
+**The grid logic.** The bot and the backtester each had their own copy of the grid logic, and the two differed. Both now run `grid_engine.py`. What changed on the way:
+
+- A grid of N cells used to place N + 1 orders with money for N of them at most, and the unit bought for the level just above the starting price could be left without a sell order for good. There is now one unit per cell, and the level nearest the starting price carries no order. A unit is a little smaller than before, so that the fees of all N purchases fit.
+- Paper fills are booked at the price of the level the order rested on. They used to be booked at whatever price the bot saw when it noticed, which is better than a resting order gets.
+- Orders that rested between two looks at the price are filled before the stops are checked.
+- The backtester starts at the first candle's opening price (it used its close), and inside a candle the stop sells at the price where its limit is reached.
+
+**Live trading** was taken out: see section 6.
+
+**Smaller things.** The backtester includes the bot's drawdown stop (`--max-drawdown 0` leaves it out), takes `--end` so a run can be repeated, and says when two levels are closer together than the fees. The pointer to `SESSION.md`, a file that is not in the repository, is gone. The dashboard card that showed the total profit and loss is no longer labelled "Unrealized". The packages are pinned in `requirements.txt`, which needs Python 3.11 or later.
+
+The December 2026 corrections and the tests were written with Claude Code.

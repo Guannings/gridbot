@@ -101,7 +101,7 @@ function render(d){
     <div class="stats">
       <div class="card"><div class="lbl">Current Price</div><div class="val mono">$${fmt(d.last_price)}</div><div class="sub">${d.config.symbol}</div></div>
       <div class="card"><div class="lbl">Portfolio Value</div><div class="val mono">$${fmt(d.total_value)}</div><div class="sub">USDT $${fmt(d.usdt_balance)} + Crypto $${fmt(cv)}</div></div>
-      <div class="card"><div class="lbl">Unrealized P&L</div><div class="val mono ${pc}">${ps}$${fmt(Math.abs(pnl))}</div><div class="sub ${pc}">${ps}${pnlP}%</div></div>
+      <div class="card"><div class="lbl">Total P&L</div><div class="val mono ${pc}">${ps}$${fmt(Math.abs(pnl))}</div><div class="sub ${pc}">${ps}${pnlP}%</div></div>
       <div class="card"><div class="lbl">Grid Profit</div><div class="val mono ${d.total_profit>=0?'pos':'neg'}">$${fmt(d.total_profit)}</div><div class="sub">${d.num_completed_cycles} cycles</div></div>
       <div class="card"><div class="lbl">Fees</div><div class="val mono" style="color:var(--amber)">$${fmt(d.total_fees_paid)}</div><div class="sub">${(d.config.fee_rate*100).toFixed(1)}%/trade</div></div>
       <div class="card"><div class="lbl">Runtime</div><div class="val mono" style="color:var(--purple)">${el}</div><div class="sub">${d.trades.length} trades</div></div>
